@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNICAL ASPIRES GAME HUB</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0 auto;max-width:640px;padding:12px;background:#0a1740;color:#fff;font:16px Figtree,sans-serif}
+h1,h2{font-family:Fraunces,serif;margin:16px 0 8px}h1{color:#e7bd55;text-align:center}p{margin:6px 0}
+input,select,button{font:inherit;padding:10px;margin:3px;border-radius:6px;border:0}
+button{background:#2450c8;color:#fff;font-weight:700}button.g{background:#e7bd55;color:#0a1740}
+#board{display:grid;grid-template-columns:repeat(15,1fr);gap:1px;background:#8796c4;padding:2px}
+.c{aspect-ratio:1;background:#e9edf8;color:#0a1740;font-size:min(2.2vw,11px);padding:0;margin:0;border-radius:2px;position:relative}
+.T{background:#c94a4a}.D{background:#eea9b4}.t{background:#3567d6;color:#fff}.d{background:#a9cdf5}
+.tile{background:#f6dc97;color:#0a1740;font:700 min(4vw,20px) Fraunces,serif}
+.tile small{font-size:.5em}#rack button{width:12%;margin:2px;padding:10px 0}.sel{outline:3px solid #fff}.new{outline:2px solid #2450c8}
+td,th{padding:4px 8px;text-align:left}
+</style>
+<h1><span class="tile" style="padding:0 8px;border-radius:5px">U</span> UNICAL ASPIRES GAME HUB</h1>
+<p style="text-align:center">Think Smart. Build Words. Become a Champion.</p>
+<div id="app"></div><p id="msg" role="alert" style="color:#ffd36b"></p><div id="board"></div>
+<script>
+const $=s=>document.querySelector(s),V={A:1,B:3,C:3,D:2,E:1,F:4,G:2,H:4,I:1,J:8,K:5,L:1,M:3,N:1,O:1,P:3,Q:10,R:1,S:1,T:1,U:1,V:4,W:4,X:8,Y:4,Z:10,'?':0};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const P={};for(const[k,s]of Object.entries({T:'0,0 0,7 7,0',D:'1,1 2,2 3,3 4,4 7,7',t:'1,5 5,1 5,5',d:'0,3 3,0 2,6 6,2 3,7 7,3 6,6'}))for(const p of s.split(' ')){const[r,c]=p.split(',').map(Number);for(const y of[r,14-r])for(const x of[c,14-c])P[y*15+x]=k}
+const label={T:'3W',D:'2W',t:'3L',d:'2L'},q=new URLSearchParams(location.search);
+let me=JSON.parse(localStorage.getItem('seat')||'null'),S,placed=[],picks=[],offset=0,es,pw;
+async function post(url,a){$('#msg').textContent='';const r=await fetch(url,{method:'POST',body:JSON.stringify(a)}),j=await r.json();if(!r.ok){$('#msg').textContent=j.error;throw j.error}return j}
+function drawBoard(){$('#board').innerHTML=Array.from({length:225},(_,i)=>{const n=placed.find(p=>p.i===i),t=n||S?.board[i];
+ return `<button class="c ${t?'tile':P[i]||''} ${n?'new':''}" onclick="tap(${i})">${t?(t.blank?t.l.toLowerCase():t.l):i===112?'★':label[P[i]]||''}</button>`}).join('')}
+async function enter(type,code){const a={type,code:code||$('#code').value.trim(),name:$('#name').value,size:$('#size').value,secs:$('#secs').value,public:$('#pub').checked};
+ me=await post('/act',a);localStorage.setItem('seat',JSON.stringify(me));connect()}
+async function home(){const h=await(await fetch('/home')).json();
+ $('#app').innerHTML=`<p>Welcome. Players online: <b>${h.online}</b></p><input id="name" placeholder="Your name" maxlength="20">
+ <h2>Play Scrabble</h2><input id="code" placeholder="Room code" value="${esc(q.get('room'))}"><button class="g" onclick="enter('join')">Join game room</button>
+ <p><select id="size"><option value="2">2 players</option><option value="4">4 players</option></select><select id="secs"><option value="60">1 min a turn</option><option value="120" selected>2 min a turn</option><option value="300">5 min a turn</option></select><label><input type="checkbox" id="pub"> Public</label><button onclick="enter('create')">Create game room</button></p>
+ ${h.rooms.map(r=>`<button onclick="enter('join','${r.code}')">Join ${esc(r.host)} (${r.n}/${r.size})</button>`).join('')}
+ <h2>Recent winners</h2>${h.winners.map(w=>`<p>${esc(w.players.filter(p=>p.win).map(p=>p.name))}: ${w.players.map(p=>p.score).join(' / ')}</p>`).join('')||'<p>No published results yet.</p>'}
+ <h2>Leaderboard</h2>${Object.entries(h.boards).map(([k,l])=>`<details ${k==='All time'?'open':''}><summary>${k}</summary><table><tr><th>Player<th>Points<th>Games<th>Wins<th>Win %</tr>${l.map((p,i)=>`<tr><td>${['🥇','🥈','🥉'][i]||i+1} ${esc(p.name)}<td>${p.total}<td>${p.games}<td>${p.wins}<td>${Math.round(100*p.wins/p.games)}</tr>`).join('')}</table></details>`).join('')}
+ <h2>How to play</h2><p>Tap a tile, then a square. The first word covers ★. Later words must connect. Only dictionary words are accepted. Using all 7 tiles earns 50 extra points. The game ends when the bag is empty and a player uses every tile, or after repeated scoreless turns.</p>`;drawBoard()}
+function connect(){es?.close();es=new EventSource(`/events?code=${me.code}&token=${me.token}`);
+ es.onmessage=e=>{const n=JSON.parse(e.data);if(!S||n.turn!==S.turn||n.rack.join()!==S.rack.join()){placed=[];picks=[];if(n.status==='playing'&&n.turn===n.me)navigator.vibrate?.(200)}S=n;offset=n.now-Date.now();if(n.me<0)return leave();room()};
+ es.onerror=()=>{if(es.readyState===2)leave();else $('#msg').textContent='Reconnecting…'};es.onopen=()=>$('#msg').textContent=''}
+function leave(){es.close();localStorage.removeItem('seat');S=me=null;placed=[];home()}
+function room(){const link=location.origin+'/?room='+S.code,used=placed.map(p=>p.k);
+ $('#app').innerHTML=`<p>Room <b>${S.code}</b>, ${S.bag} tiles in bag <span id="time"></span></p>
+ ${S.players.map((p,i)=>`<p>${p.online?'🟢':'⚪'} ${esc(p.name)}: <b>${p.score}</b> ${S.status==='playing'&&i===S.turn?(i===S.me?'(your turn)':'(playing)'):''}</p>`).join('')}
+ ${S.status==='waiting'?`<p>Waiting for ${S.size-S.players.length} more.</p><button onclick="navigator.clipboard.writeText('${link}')">Copy game link</button><a href="https://wa.me/?text=${encodeURIComponent('Play Scrabble with me: '+link)}"><button class="g">Share on WhatsApp</button></a>`:''}
+ ${S.status==='playing'?`<div id="rack">${S.rack.map((l,k)=>`<button class="tile ${picks.includes(k)?'sel':''}" ${used.includes(k)?'disabled style="opacity:.3"':''} onclick="pick(${k})">${l}<small>${V[l]}</small></button>`).join('')}</div>
+ <button class="g" onclick="move('play')">Play word</button><button onclick="placed=[];picks=[];room()">Recall</button><button onclick="move('exchange')">Exchange</button><button onclick="move('pass')">Pass</button>`:''}
+ ${S.status==='done'?'<h2>Game over</h2>':''}<button onclick="leave()">Leave room</button>${S.log.map(w=>`<p>${esc(w)}</p>`).join('')}`;drawBoard()}
+function pick(k){picks=picks.includes(k)?picks.filter(x=>x!==k):[...picks,k];room()}
+function tap(i){if(!S||S.status!=='playing')return;const at=placed.findIndex(p=>p.i===i);
+ if(at>=0)placed.splice(at,1);else if(picks.length&&!S.board[i]){const k=picks.at(-1);let l=S.rack[k],blank=l==='?';if(blank){l=(prompt('Which letter is the blank?')||'').toUpperCase();if(!/^[A-Z]$/.test(l))return}placed.push({i,l,blank,k});picks=[]}room()}
+function move(type){post('/act',{...me,type,tiles:placed,letters:picks.map(k=>S.rack[k])})}
+setInterval(()=>{if(S?.status==='playing'&&$('#time'))$('#time').textContent=', '+Math.max(0,Math.ceil((S.deadline-Date.now()-offset)/1000))+'s left'},500);
+async function adm(type,code,name){const d=await post('/admin',{password:pw,type,code,name});
+ $('#board').innerHTML='';$('#app').innerHTML=`<h2>Administrator</h2><button onclick="adm()">Refresh</button>
+ ${d.rooms.map(r=>`<p><b>${r.code}</b> ${r.status}${r.paused?' (paused)':''} <button onclick="adm('pause','${r.code}')">Pause or resume</button><button onclick="adm('end','${r.code}')">End or close</button></p>${r.players.map(p=>`<p>${p.online?'🟢':'⚪'} ${esc(p.name)}: ${p.score} <button data-n="${esc(p.name)}" onclick="adm('remove','${r.code}',this.dataset.n)">Remove</button></p>`).join('')}`).join('')}
+ <h2>Match history</h2>${d.history.map(h=>`<details><summary>${new Date(h.date).toLocaleString()}: ${h.players.map(p=>esc(p.name)+' '+p.score).join(', ')}</summary><p>${h.turns} turns, ${h.minutes} min</p><p>${h.words.map(esc).join('<br>')}</p>${h.published?'Published':`<button onclick="adm('publish','${h.code}')">Publish result</button>`}</details>`).join('')}`}
+if(location.hash==='#admin'){pw=prompt('Administrator password');adm()}else if(me)connect();else home();
+</script></html>
